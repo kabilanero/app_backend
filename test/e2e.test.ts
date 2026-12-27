@@ -59,8 +59,8 @@ after(async () => {
 test('seeding twice does not duplicate and the catalogue is public', async () => {
   const r = await api('/products');
   assert.equal(r.status, 200);
-  assert.equal(r.body.length, 13);
-  assert.equal(await db.slotTemplate.count(), 12);
+  assert.equal(r.body.length, 19);
+  assert.equal(await db.slotTemplate.count(), 30);
 });
 
 test('address outside the radius is not serviceable', async () => {
@@ -162,7 +162,7 @@ test('two first-time requests at once from a new customer both work', async () =
 
 test('store pickup has no delivery fee, and nearby shops are sorted', async () => {
   const shops = (await api(`/stores/nearby?lat=${here.lat}&lng=${here.lng}`)).body;
-  assert.equal(shops.length, 2);
+  assert.equal(shops.length, 5);
   assert.ok(shops[0].distanceKm <= shops[1].distanceKm);
   const date = istDate(new Date(Date.now() + 12 * 86_400_000));
   const slots = (await api(`/availability/slots?lat=${here.lat}&lng=${here.lng}&date=${date}&storeId=${shops[1].id}`)).body.slots;
@@ -193,8 +193,8 @@ test('a party package takes a 30% advance, needs notice and cannot be picked up'
   const v = await variant('birthday-room');
   const items = [{ variantId: v.id, quantity: 1 }];
   const o = (await buy('pk@test.in', slot, v.id)).body;
-  assert.equal(o.totalPaise, 199900 + 10000 + 1000);
-  assert.equal(o.payNowPaise, 59970 + 10000 + 1000);
+  assert.equal(o.totalPaise, 199900 + 1000); // no delivery partner for a booking
+  assert.equal(o.payNowPaise, 59970 + 1000);
   assert.equal((await api(`/payments/sandbox/${o.id}/pay`, { user: 'pk@test.in', body: {} })).body.status, 'CONFIRMED');
   assert.equal((await api('/orders/quote', { user: 'pk@test.in', body: { fulfilment: 'PICKUP', items } })).status, 400);
   const date = istDate();
@@ -293,4 +293,23 @@ test('liked products are saved per customer', async () => {
   assert.equal((await api('/favourites', { user: 'other@test.in' })).body.length, 0);
   await api(`/favourites/${id}`, { user: 'fav@test.in', method: 'DELETE' });
   assert.equal((await api('/favourites', { user: 'fav@test.in' })).body.length, 0);
+});
+
+test('an artist cannot be booked twice for the same time, and no delivery fee is charged for a booking', async () => {
+  const people = (await api('/partners')).body;
+  const artist = people.find((p: any) => p.slug === 'mehndi-house');
+  const profile = (await api(`/partners/${artist.id}`)).body;
+  assert.equal(profile.services[0].partnerId, artist.id);
+  const items = [{ variantId: profile.services[0].variants[0].id, quantity: 1 }];
+  const slot = await freshSlot();
+  const book = async (user: string) => {
+    const addressId = await addressOf(user);
+    return api('/orders/bag', { user, headers: { 'idempotency-key': 'art' }, body: { addressId, groups: [{ kind: 'PARTY', slotId: slot, items }] } });
+  };
+  const results = await Promise.all([book('art1@test.in'), book('art2@test.in')]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  assert.equal(results.find((r) => r.status === 201)!.body.orders[0].deliveryFeePaise, 0);
+  const s = await db.slot.findUniqueOrThrow({ where: { id: slot } });
+  const free = (await api(`/availability/slots?lat=${here.lat}&lng=${here.lng}&date=${s.date}&storeId=${s.storeId}&partners=${artist.id}`)).body;
+  assert.equal(free.slots.find((x: any) => x.id === slot).available, false);
 });

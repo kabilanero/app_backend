@@ -8,6 +8,7 @@ import { AdminController } from './admin';
 import { CatalogueController, FavouriteController } from './catalogue';
 import { CommonModule } from './common';
 import { OrdersController, OrdersService } from './orders';
+import { PartnerController } from './partners';
 import { AddressController, ParcelController, StoresController } from './places';
 import { CallService, CustomerCallController, RiderAdminController, RiderController, SandboxCalls } from './riders';
 import { SupportAdminController, SupportController } from './support';
@@ -15,7 +16,7 @@ import { PaymentsController, SandboxProvider } from './payments';
 
 @Module({
   imports: [CommonModule],
-  controllers: [CatalogueController, FavouriteController, OrdersController, PaymentsController, AdminController, StoresController, AddressController, ParcelController, SupportController, SupportAdminController, CustomerCallController, RiderController, RiderAdminController],
+  controllers: [CatalogueController, FavouriteController, PartnerController, OrdersController, PaymentsController, AdminController, StoresController, AddressController, ParcelController, SupportController, SupportAdminController, CustomerCallController, RiderController, RiderAdminController],
   providers: [OrdersService, SandboxProvider, SandboxCalls, CallService],
 })
 export class AppModule implements OnModuleInit, OnModuleDestroy {

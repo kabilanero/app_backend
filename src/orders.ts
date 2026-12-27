@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { AuthGuard, CurrentUser, Db, distanceKm, istInstant, setting } from './common';
 import { formatAddress } from './places';
 import type { Prisma, User } from './generated/client';
+import { holdPartners } from './partners';
 import { type Kind, lastStage, withStages } from './stages';
 
 class Line {
@@ -69,7 +70,7 @@ async function priceItems(tx: Tx, items: Held[], pickup: boolean) {
   });
 
   const freeAbove = await setting(tx, 'freeDeliveryAbovePaise'); // 0 = offer off
-  const deliveryFeePaise = pickup || (freeAbove > 0 && subtotalPaise >= freeAbove) ? 0 : await setting(tx, 'deliveryFeePaise');
+  const deliveryFeePaise = pickup || parties === items.length || (freeAbove > 0 && subtotalPaise >= freeAbove) ? 0 : await setting(tx, 'deliveryFeePaise');
   return { lines, leadHours, parties, subtotalPaise, goodsPaise, nowPaise, deliveryFeePaise };
 }
 
@@ -141,6 +142,7 @@ async function holdSlot(tx: Tx, slotId: string) {
 async function hold(tx: Tx, slotId: string, items: Held[]) {
   await holdStock(tx, items);
   await holdSlot(tx, slotId);
+  await holdPartners(tx, items.map((i) => i.variantId), slotId);
 }
 
 async function release(tx: Tx, slotId: string, items: Held[]) {
@@ -262,6 +264,7 @@ export class OrdersService {
         // Always take stock, then slots, each in id order, so two large bags cannot deadlock.
         await holdStock(tx, dto.groups.flatMap((g) => g.items));
         for (const id of dto.groups.map((g) => g.slotId).sort()) await holdSlot(tx, id);
+        for (const g of dto.groups) await holdPartners(tx, g.items.map((i) => i.variantId), g.slotId);
 
         const groupId = randomUUID();
         const expiresAt = new Date(Date.now() + (await setting(tx, 'holdMinutes')) * 60_000);

@@ -4,7 +4,7 @@ export type Kind = 'DELIVERY' | 'PICKUP' | 'PARTY';
 export const STAGES: Record<Kind, readonly string[]> = {
   DELIVERY: ['Order confirmed', 'Shop is packing', 'Delivery partner picked up', 'Delivered'],
   PICKUP: ['Order confirmed', 'Shop is preparing', 'Ready to collect', 'Collected'],
-  PARTY: ['Booking confirmed', 'Planning your setup', 'Team on the way', 'Setting up', 'Completed'],
+  PARTY: ['Booking confirmed', 'Preparing', 'Team on the way', 'Service in progress', 'Completed'],
 };
 
 export const lastStage = (kind: Kind) => STAGES[kind].length - 1;

@@ -293,3 +293,16 @@ model Favourite {
 
   @@id([userId, productId])
 }
+
+/** A creator or service provider. Products point to it through ownerId. */
+model Partner {
+  id        String  @id @default(uuid()) @db.Uuid
+  slug      String  @unique
+  type      String
+  name      String
+  about     String  @default("")
+  area      String  @default("")
+  imageUrl  String
+  portfolio String  @default("") // one picture address per line
+  active    Boolean @default(true)
+}

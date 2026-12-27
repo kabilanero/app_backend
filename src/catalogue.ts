@@ -1,23 +1,25 @@
 import { BadRequestException, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard, CurrentUser, Db, distanceKm, istDate, istInstant, setting } from './common';
 import type { User } from './generated/client';
+import { partnerBooked } from './partners';
 
-const visible = { active: true, publishedAt: { not: null }, category: { active: true } } as const;
+export const visible = { active: true, publishedAt: { not: null }, category: { active: true } } as const;
 
-const present = (p: any) => ({
+export const present = (p: any) => ({
   id: p.id,
   slug: p.slug,
   title: p.title,
   description: p.description,
   imageUrl: p.imageUrl,
   category: p.category.slug,
+  partnerId: p.ownerType === 'PARTNER' ? p.ownerId : null,
   advancePercent: p.advancePercent,
   leadHours: p.leadHours,
   includes: p.includes ? p.includes.split('\n') : [],
   variants: p.variants.map((v: any) => ({ id: v.id, name: v.name, pricePaise: v.pricePaise, inStock: v.stock === null || v.stock - v.reserved > 0 })),
 });
 
-const include = { category: true, variants: { where: { active: true }, orderBy: { pricePaise: 'asc' as const } } };
+export const include = { category: true, variants: { where: { active: true }, orderBy: { pricePaise: 'asc' as const } } };
 
 @Controller()
 export class CatalogueController {
@@ -61,7 +63,7 @@ export class CatalogueController {
   }
 
   @Get('availability/slots')
-  async slots(@Query('lat') lat: string, @Query('lng') lng: string, @Query('date') date: string, @Query('storeId') storeId?: string, @Query('leadHours') leadHours?: string) {
+  async slots(@Query('lat') lat: string, @Query('lng') lng: string, @Query('date') date: string, @Query('storeId') storeId?: string, @Query('leadHours') leadHours?: string, @Query('partners') partners?: string) {
     const [la, ln] = [Number(lat), Number(lng)];
     if (!lat || !lng || !Number.isFinite(la) || !Number.isFinite(ln)) throw new BadRequestException('lat and lng are required.');
     const day = Date.parse(`${date}T00:00:00Z`);
@@ -79,6 +81,11 @@ export class CatalogueController {
     });
     const earliest = Date.now() + Math.max(store.prepMinutes, (Number(leadHours) || 0) * 60) * 60_000;
     const rows = await this.db.slot.findMany({ where: { storeId: store.id, date }, orderBy: { startMinute: 'asc' } });
+    // Times when a chosen artist is already booked are shown as taken.
+    const taken = new Set<string>();
+    for (const id of String(partners ?? '').split(',').filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 5)) {
+      for (const s of rows) if (await partnerBooked(this.db, id, s)) taken.add(s.id);
+    }
     return {
       serviceable: true,
       deliveryFeePaise: await setting(this.db, 'deliveryFeePaise'),
@@ -87,8 +94,8 @@ export class CatalogueController {
         id: s.id,
         startMinute: s.startMinute,
         endMinute: s.endMinute,
-        left: Math.max(0, s.capacity - s.used),
-        available: s.used < s.capacity && istInstant(date, s.startMinute).getTime() >= earliest,
+        left: taken.has(s.id) ? 0 : Math.max(0, s.capacity - s.used),
+        available: !taken.has(s.id) && s.used < s.capacity && istInstant(date, s.startMinute).getTime() >= earliest,
       })),
     };
   }
