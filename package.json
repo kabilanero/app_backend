@@ -1,0 +1,38 @@
+{
+  "name": "muma-greet-backend",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "generate": "prisma generate",
+    "build": "tsc && node -e \"require('fs').cpSync('public','dist/public',{recursive:true})\"",
+    "migrate": "prisma migrate deploy",
+    "seed": "node dist/src/seed.js",
+    "start": "node dist/src/main.js",
+    "test": "node --test --test-force-exit dist/test/e2e.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "prisma": "^7.10.1",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.15",
+    "@nestjs/core": "^11.2.15",
+    "@nestjs/platform-express": "^11.2.15",
+    "@nestjs/swagger": "^11.4.8",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "dotenv": "^18.0.10",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "private": true
+}

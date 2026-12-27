@@ -1,0 +1,295 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OwnerType {
+  PLATFORM
+  PARTNER
+}
+
+enum OrderStatus {
+  PAYMENT_PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  REFUND_PENDING
+}
+
+enum Fulfilment {
+  DELIVERY
+  PICKUP
+}
+
+enum OrderKind {
+  DELIVERY
+  PICKUP
+  PARTY
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+  RIDER
+}
+
+model User {
+  id        String   @id @default(uuid()) @db.Uuid
+  authId    String   @unique
+  email     String
+  phone     String   @default("")
+  role      Role     @default(CUSTOMER)
+  createdAt DateTime @default(now())
+  orders    Order[]  @relation("customer")
+  deliveries Order[] @relation("rider")
+  messages  SupportMessage[]
+  calls     CallLog[]
+  addresses Address[]
+  favourites Favourite[]
+  parcels   Parcel[]
+}
+
+model Store {
+  id          String         @id @default(uuid()) @db.Uuid
+  code        String         @unique
+  name        String
+  address     String         @default("")
+  lat         Float
+  lng         Float
+  radiusKm    Float
+  prepMinutes Int
+  templates   SlotTemplate[]
+  slots       Slot[]
+  holidays    Holiday[]
+}
+
+model Category {
+  id       String    @id @default(uuid()) @db.Uuid
+  slug     String    @unique
+  name     String
+  sort     Int       @default(0)
+  active   Boolean   @default(true)
+  products Product[]
+}
+
+model Product {
+  id          String    @id @default(uuid()) @db.Uuid
+  slug        String    @unique
+  ownerType   OwnerType @default(PLATFORM)
+  ownerId     String?
+  categoryId  String    @db.Uuid
+  title       String
+  description String
+  imageUrl    String
+  advancePercent Int   @default(100)
+  leadHours   Int       @default(0)
+  includes    String    @default("")
+  active      Boolean   @default(true)
+  publishedAt DateTime?
+  category    Category  @relation(fields: [categoryId], references: [id])
+  variants    Variant[]
+  favourites  Favourite[]
+
+  @@index([categoryId])
+}
+
+model Variant {
+  id         String      @id @default(uuid()) @db.Uuid
+  productId  String      @db.Uuid
+  sku        String      @unique
+  name       String
+  pricePaise Int
+  stock      Int? // null = made to order
+  reserved   Int         @default(0)
+  active     Boolean     @default(true)
+  product    Product     @relation(fields: [productId], references: [id])
+  items      OrderItem[]
+
+  @@index([productId])
+}
+
+model SlotTemplate {
+  id          String @id @default(uuid()) @db.Uuid
+  storeId     String @db.Uuid
+  startMinute Int
+  endMinute   Int
+  capacity    Int
+  store       Store  @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, startMinute])
+}
+
+model Slot {
+  id          String  @id @default(uuid()) @db.Uuid
+  storeId     String  @db.Uuid
+  date        String // yyyy-mm-dd in India time
+  startMinute Int
+  endMinute   Int
+  capacity    Int
+  used        Int     @default(0)
+  store       Store   @relation(fields: [storeId], references: [id])
+  orders      Order[]
+
+  @@unique([storeId, date, startMinute])
+}
+
+model Holiday {
+  id      String @id @default(uuid()) @db.Uuid
+  storeId String @db.Uuid
+  date    String
+  store   Store  @relation(fields: [storeId], references: [id])
+
+  @@unique([storeId, date])
+}
+
+model Setting {
+  key   String @id
+  value Int
+}
+
+model Order {
+  id               String      @id @default(uuid()) @db.Uuid
+  userId           String      @db.Uuid
+  slotId           String      @db.Uuid
+  status           OrderStatus @default(PAYMENT_PENDING)
+  fulfilment       Fulfilment  @default(DELIVERY)
+  receiverName     String      @default("")
+  receiverPhone    String      @default("")
+  cardMessage      String      @default("")
+  idempotencyKey   String
+  requestHash      String
+  address          String
+  lat              Float
+  lng              Float
+  subtotalPaise    Int
+  deliveryFeePaise Int
+  platformFeePaise Int
+  totalPaise       Int
+  discountPaise    Int         @default(0)
+  payNowPaise      Int         @default(0)
+  riderId          String?     @db.Uuid
+  rider            User?       @relation("rider", fields: [riderId], references: [id])
+  calls            CallLog[]
+  expiresAt        DateTime
+  createdAt        DateTime    @default(now())
+  user             User        @relation("customer", fields: [userId], references: [id])
+  slot             Slot        @relation(fields: [slotId], references: [id])
+  items            OrderItem[]
+  payments         Payment[]
+  groupId          String?     @db.Uuid
+  kind             OrderKind   @default(DELIVERY)
+  stage            Int         @default(0)
+
+  @@unique([userId, idempotencyKey])
+  @@index([status, expiresAt])
+  @@index([groupId])
+}
+
+model OrderItem {
+  id             String    @id @default(uuid()) @db.Uuid
+  orderId        String    @db.Uuid
+  variantId      String    @db.Uuid
+  title          String
+  ownerType      OwnerType
+  unitPricePaise Int
+  quantity       Int
+  order          Order     @relation(fields: [orderId], references: [id])
+  variant        Variant   @relation(fields: [variantId], references: [id])
+}
+
+model Payment {
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @db.Uuid
+  providerRef String   @unique
+  amountPaise Int
+  refundDue   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  order       Order    @relation(fields: [orderId], references: [id])
+}
+
+model WebhookEvent {
+  id        String   @id
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String   @db.Uuid
+  action    String
+  detail    Json
+  createdAt DateTime @default(now())
+}
+
+model Address {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  label         String
+  receiverName  String
+  receiverPhone String
+  line1         String
+  street        String
+  landmark      String   @default("")
+  pincode       String
+  lat           Float
+  lng           Float
+  createdAt     DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+/** Pick and drop request. Payment and rider assignment are not built yet. */
+model Parcel {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @db.Uuid
+  idempotencyKey  String
+  pickupAddressId String   @db.Uuid
+  dropAddressId   String   @db.Uuid
+  pickupText      String
+  dropText        String
+  kind            String
+  note            String   @default("")
+  distanceKm      Float
+  farePaise       Int
+  status          String   @default("REQUESTED")
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, idempotencyKey])
+}
+
+model SupportMessage {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  sender     String // CUSTOMER | BOT | AGENT
+  text       String
+  needsAgent Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+}
+
+model CallLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @db.Uuid
+  byUserId  String   @db.Uuid
+  createdAt DateTime @default(now())
+  order     Order    @relation(fields: [orderId], references: [id])
+  by        User     @relation(fields: [byUserId], references: [id])
+}
+
+model Favourite {
+  userId    String   @db.Uuid
+  productId String   @db.Uuid
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@id([userId, productId])
+}
